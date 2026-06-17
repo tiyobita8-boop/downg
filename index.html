@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rapid Roll風 降下ゲーム</title>
+
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:#111;
+    font-family:sans-serif;
+    color:white;
+}
+
+#ui{
+    position:absolute;
+    top:10px;
+    left:10px;
+    z-index:10;
+    font-size:20px;
+    font-weight:bold;
+}
+
+canvas{
+    display:block;
+    background:linear-gradient(#0d1b2a,#1b263b);
+}
+
+#gameOver{
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,0.8);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    color:white;
+    font-size:32px;
+}
+
+button{
+    padding:12px 25px;
+    font-size:20px;
+    margin-top:20px;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<span id="hp"></span>
+<br>
+Score: <span id="score">0</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="gameOver">
+<div>GAME OVER</div>
+<div id="finalScore"></div>
+<button onclick="restart()">リスタート</button>
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize",resize);
+
+const keys={};
+
+document.addEventListener("keydown",e=>{
+    keys[e.key]=true;
+});
+
+document.addEventListener("keyup",e=>{
+    keys[e.key]=false;
+});
+
+let player;
+let platforms;
+let hp;
+let score;
+let gameSpeed;
+let gameRunning;
+
+function init(){
+
+player={
+    x:canvas.width/2,
+    y:120,
+    w:28,
+    h:42,
+    vx:0,
+    vy:0
+};
+
+platforms=[];
+
+hp=5;
+score=0;
+gameSpeed=2;
+gameRunning=true;
+
+for(let i=0;i<15;i++){
+    createPlatform(
+        Math.random()*canvas.width,
+        i*60
+    );
+}
+
+updateUI();
+}
+
+function createPlatform(x,y){
+
+const r=Math.random();
+
+let type="normal";
+
+if(r<0.15) type="spike";
+else if(r<0.25) type="jump";
+else if(r<0.32) type="heal";
+
+platforms.push({
+    x:x,
+    y:y,
+    w:90,
+    h:15,
+    type:type
+});
+}
+
+function updateUI(){
+
+let hearts="";
+
+for(let i=0;i<hp;i++){
+    hearts+="❤️";
+}
+
+document.getElementById("hp").innerHTML=hearts;
+document.getElementById("score").innerHTML=Math.floor(score);
+}
+
+function damage(){
+
+hp--;
+
+updateUI();
+
+if(hp<=0){
+    gameOver();
+}
+}
+
+function gameOver(){
+
+gameRunning=false;
+
+document.getElementById("finalScore").innerHTML=
+"Score : "+Math.floor(score);
+
+document.getElementById("gameOver").style.display="flex";
+}
+
+function restart(){
+
+document.getElementById("gameOver").style.display="none";
+init();
+}
+
+function update(){
+
+if(!gameRunning) return;
+
+if(keys["ArrowLeft"]){
+    player.vx=-5;
+}
+else if(keys["ArrowRight"]){
+    player.vx=5;
+}
+else{
+    player.vx=0;
+}
+
+player.x+=player.vx;
+
+if(player.x<0) player.x=0;
+if(player.x+player.w>canvas.width)
+player.x=canvas.width-player.w;
+
+player.vy+=0.45;
+player.y+=player.vy;
+
+for(let p of platforms){
+
+if(
+player.vy>0 &&
+player.x+player.w>p.x &&
+player.x<p.x+p.w &&
+player.y+player.h>=p.y &&
+player.y+player.h<=p.y+20
+){
+
+if(p.type==="normal"){
+    player.vy=-10;
+}
+
+if(p.type==="jump"){
+    player.vy=-18;
+}
+
+if(p.type==="spike"){
+    damage();
+    player.vy=-10;
+}
+
+if(p.type==="heal"){
+
+if(hp<5){
+    hp++;
+    updateUI();
+}
+
+p.type="normal";
+player.vy=-10;
+}
+}
+}
+
+for(let p of platforms){
+    p.y-=gameSpeed;
+}
+
+if(player.y<canvas.height*0.3){
+
+let diff=(canvas.height*0.3-player.y);
+
+player.y=canvas.height*0.3;
+
+for(let p of platforms){
+    p.y+=diff;
+}
+
+score+=diff*0.1;
+}
+
+platforms=platforms.filter(p=>p.y<canvas.height+50);
+
+while(platforms.length<18){
+
+let lastY=0;
+
+for(let p of platforms){
+    if(p.y<lastY) lastY=p.y;
+}
+
+createPlatform(
+Math.random()*(canvas.width-100),
+lastY-60
+);
+}
+
+score+=0.03;
+
+if(score>300){
+    gameSpeed=3;
+}
+
+if(score>700){
+    gameSpeed=4;
+}
+
+if(score>1200){
+    gameSpeed=5;
+}
+
+updateUI();
+
+if(player.y>canvas.height){
+    gameOver();
+}
+
+if(player.y<10){
+    gameOver();
+}
+}
+
+function drawPlayer(){
+
+ctx.fillStyle="#f4c27a";
+ctx.beginPath();
+ctx.arc(
+player.x+14,
+player.y+8,
+8,
+0,
+Math.PI*2
+);
+ctx.fill();
+
+ctx.fillStyle="yellow";
+ctx.fillRect(
+player.x+4,
+player.y,
+20,
+8
+);
+
+ctx.fillStyle="#3498db";
+ctx.fillRect(
+player.x+7,
+player.y+16,
+14,
+18
+);
+
+ctx.strokeStyle="white";
+
+ctx.beginPath();
+ctx.moveTo(player.x+7,player.y+34);
+ctx.lineTo(player.x+2,player.y+42);
+ctx.stroke();
+
+ctx.beginPath();
+ctx.moveTo(player.x+21,player.y+34);
+ctx.lineTo(player.x+26,player.y+42);
+ctx.stroke();
+}
+
+function drawPlatforms(){
+
+for(let p of platforms){
+
+if(p.type==="normal"){
+ctx.fillStyle="#2ecc71";
+}
+
+if(p.type==="spike"){
+ctx.fillStyle="#e74c3c";
+}
+
+if(p.type==="jump"){
+ctx.fillStyle="#3498db";
+}
+
+if(p.type==="heal"){
+ctx.fillStyle="#ff66cc";
+}
+
+ctx.fillRect(
+p.x,
+p.y,
+p.w,
+p.h
+);
+
+if(p.type==="spike"){
+
+ctx.fillStyle="white";
+
+for(let i=0;i<8;i++){
+
+ctx.beginPath();
+
+ctx.moveTo(p.x+i*12,p.y+p.h);
+
+ctx.lineTo(p.x+6+i*12,p.y);
+
+ctx.lineTo(p.x+12+i*12,p.y+p.h);
+
+ctx.fill();
+}
+}
+
+if(p.type==="jump"){
+
+ctx.fillStyle="white";
+ctx.font="18px sans-serif";
+ctx.fillText("↑",p.x+38,p.y+13);
+}
+
+if(p.type==="heal"){
+
+ctx.fillStyle="white";
+ctx.font="16px sans-serif";
+ctx.fillText("❤",p.x+35,p.y+13);
+}
+}
+}
+
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+drawPlatforms();
+drawPlayer();
+}
+
+function loop(){
+
+update();
+draw();
+
+requestAnimationFrame(loop);
+}
+
+init();
+loop();
+
+</script>
+
+</body>
+</html>
