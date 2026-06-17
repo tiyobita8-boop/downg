@@ -2,361 +2,675 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rapid Roll風 降下ゲーム</title>
+<meta name="viewport"
+content="width=device-width,
+initial-scale=1,
+maximum-scale=1,
+user-scalable=no">
+
+<title>Rapid Roll DX</title>
 
 <style>
-body{
-    margin:0;
-    overflow:hidden;
-    background:#111;
-    font-family:sans-serif;
-    color:white;
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
 }
 
-#ui{
-    position:absolute;
-    top:10px;
-    left:10px;
-    z-index:10;
-    font-size:20px;
-    font-weight:bold;
+body{
+overflow:hidden;
+background:#111;
+font-family:sans-serif;
+touch-action:none;
 }
 
 canvas{
-    display:block;
-    background:linear-gradient(#0d1b2a,#1b263b);
+display:block;
+background:
+linear-gradient(
+to bottom,
+#102040,
+#203860,
+#406080
+);
+}
+
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+color:white;
+font-weight:bold;
+font-size:18px;
+z-index:10;
+text-shadow:1px 1px 3px black;
 }
 
 #gameOver{
-    position:absolute;
-    inset:0;
-    background:rgba(0,0,0,0.8);
-    display:none;
-    justify-content:center;
-    align-items:center;
-    flex-direction:column;
-    color:white;
-    font-size:32px;
+position:absolute;
+inset:0;
+background:rgba(0,0,0,.85);
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+color:white;
+z-index:100;
 }
 
-button{
-    padding:12px 25px;
-    font-size:20px;
-    margin-top:20px;
-    cursor:pointer;
+#gameOver h1{
+font-size:48px;
+margin-bottom:20px;
 }
+
+#gameOver button{
+padding:15px 30px;
+font-size:20px;
+cursor:pointer;
+}
+
+#controls{
+position:absolute;
+bottom:20px;
+width:100%;
+display:flex;
+justify-content:space-between;
+padding:0 20px;
+z-index:50;
+}
+
+.ctrlBtn{
+width:90px;
+height:90px;
+border-radius:50%;
+border:none;
+font-size:40px;
+background:rgba(255,255,255,.25);
+color:white;
+backdrop-filter:blur(5px);
+}
+
+.ctrlBtn:active{
+transform:scale(.95);
+}
+
 </style>
 </head>
 <body>
 
 <div id="ui">
-<span id="hp"></span>
+<div id="hp">❤️❤️❤️❤️❤️</div>
+<div>Score :
+<span id="score">0</span></div>
+
+<div>Combo :
+<span id="combo">0</span></div>
+</div>
+
+<div id="controls">
+<button
+class="ctrlBtn"
+id="leftBtn">◀</button>
+
+<button
+class="ctrlBtn"
+id="rightBtn">▶</button>
+</div>
+
+<div id="gameOver">
+<h1>GAME OVER</h1>
+
+<div id="finalScore"></div>
+
 <br>
-Score: <span id="score">0</span>
+
+<button onclick="restartGame()">
+RESTART
+</button>
 </div>
 
 <canvas id="game"></canvas>
 
-<div id="gameOver">
-<div>GAME OVER</div>
-<div id="finalScore"></div>
-<button onclick="restart()">リスタート</button>
-</div>
-
 <script>
 
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
+const canvas =
+document.getElementById("game");
+
+const ctx =
+canvas.getContext("2d");
 
 function resize(){
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+
+canvas.width=
+window.innerWidth;
+
+canvas.height=
+window.innerHeight;
+
 }
+
 resize();
-window.addEventListener("resize",resize);
+
+window.addEventListener(
+"resize",
+resize
+);
+
+const hpEl =
+document.getElementById("hp");
+
+const scoreEl =
+document.getElementById("score");
+
+const comboEl =
+document.getElementById("combo");
+
+let leftPressed=false;
+let rightPressed=false;
+
+document
+.getElementById("leftBtn")
+.addEventListener(
+"touchstart",
+()=>leftPressed=true
+);
+
+document
+.getElementById("leftBtn")
+.addEventListener(
+"touchend",
+()=>leftPressed=false
+);
+
+document
+.getElementById("rightBtn")
+.addEventListener(
+"touchstart",
+()=>rightPressed=true
+);
+
+document
+.getElementById("rightBtn")
+.addEventListener(
+"touchend",
+()=>rightPressed=false
+);
 
 const keys={};
 
-document.addEventListener("keydown",e=>{
-    keys[e.key]=true;
-});
+document.addEventListener(
+"keydown",
+e=>{
+keys[e.key]=true;
+}
+);
 
-document.addEventListener("keyup",e=>{
-    keys[e.key]=false;
-});
+document.addEventListener(
+"keyup",
+e=>{
+keys[e.key]=false;
+}
+);
 
 let player;
 let platforms;
-let hp;
+
 let score;
-let gameSpeed;
-let gameRunning;
+let combo;
+let hp;
+
+let gameRunning=true;
+
+const SCROLL_SPEED=0.7;
 
 function init(){
 
 player={
-    x:canvas.width/2,
-    y:120,
-    w:28,
-    h:42,
-    vx:0,
-    vy:0
+
+x:canvas.width/2,
+
+y:150,
+
+w:28,
+
+h:46,
+
+vx:0,
+
+vy:0,
+
+flash:0
+
 };
 
 platforms=[];
 
-hp=5;
 score=0;
-gameSpeed=2;
+
+combo=0;
+
+hp=5;
+
 gameRunning=true;
 
-for(let i=0;i<15;i++){
-    createPlatform(
-        Math.random()*canvas.width,
-        i*60
-    );
+for(let i=0;i<18;i++){
+
+spawnPlatform(
+Math.random()
+*(canvas.width-100),
+
+i*60
+);
+
 }
 
 updateUI();
-}
 
-function createPlatform(x,y){
-
-const r=Math.random();
-
-let type="normal";
-
-if(r<0.15) type="spike";
-else if(r<0.25) type="jump";
-else if(r<0.32) type="heal";
-
-platforms.push({
-    x:x,
-    y:y,
-    w:90,
-    h:15,
-    type:type
-});
 }
 
 function updateUI(){
 
-let hearts="";
+hpEl.innerHTML=
+"❤️".repeat(hp);
 
-for(let i=0;i<hp;i++){
-    hearts+="❤️";
+scoreEl.innerText=
+Math.floor(score);
+
+comboEl.innerText=
+combo;
+
 }
 
-document.getElementById("hp").innerHTML=hearts;
-document.getElementById("score").innerHTML=Math.floor(score);
+function spawnPlatform(x,y){
+
+let r=Math.random();
+
+let type="normal";
+
+if(r<0.15){
+
+type="spike";
+
+}
+else if(r<0.25){
+
+type="jump";
+
+}
+else if(r<0.35){
+
+type="heal";
+
+}
+
+platforms.push({
+
+x:x,
+
+y:y,
+
+w:90,
+
+h:15,
+
+type:type,
+
+used:false
+
+});
+
 }
 
 function damage(){
 
+if(player.flash>0) return;
+
 hp--;
+
+combo=0;
+
+player.flash=30;
 
 updateUI();
 
 if(hp<=0){
-    gameOver();
+
+gameOver();
+
 }
+
+}
+
+function heal(){
+
+if(hp<5){
+
+hp++;
+
+}
+
+updateUI();
+
 }
 
 function gameOver(){
 
 gameRunning=false;
 
-document.getElementById("finalScore").innerHTML=
-"Score : "+Math.floor(score);
+document
+.getElementById("finalScore")
+.innerHTML=
+"Score : "
++Math.floor(score);
 
-document.getElementById("gameOver").style.display="flex";
+document
+.getElementById("gameOver")
+.style.display="flex";
+
 }
+function restartGame(){
 
-function restart(){
+document
+.getElementById("gameOver")
+.style.display="none";
 
-document.getElementById("gameOver").style.display="none";
 init();
+
 }
 
 function update(){
 
 if(!gameRunning) return;
 
-if(keys["ArrowLeft"]){
-    player.vx=-5;
+if(keys["ArrowLeft"] || leftPressed){
+
+player.vx=-5;
+
 }
-else if(keys["ArrowRight"]){
-    player.vx=5;
+else if(
+keys["ArrowRight"]
+|| rightPressed
+){
+
+player.vx=5;
+
 }
 else{
-    player.vx=0;
+
+player.vx=0;
+
 }
 
 player.x+=player.vx;
 
-if(player.x<0) player.x=0;
-if(player.x+player.w>canvas.width)
-player.x=canvas.width-player.w;
+if(player.x<0)
+player.x=0;
+
+if(player.x+player.w>
+canvas.width){
+
+player.x=
+canvas.width-player.w;
+
+}
 
 player.vy+=0.45;
 player.y+=player.vy;
 
+if(player.flash>0){
+
+player.flash--;
+
+}
+
 for(let p of platforms){
 
 if(
+
 player.vy>0 &&
-player.x+player.w>p.x &&
-player.x<p.x+p.w &&
-player.y+player.h>=p.y &&
-player.y+player.h<=p.y+20
+
+player.x+player.w>
+p.x &&
+
+player.x<
+p.x+p.w &&
+
+player.y+player.h>=
+p.y &&
+
+player.y+player.h<=
+p.y+20
+
 ){
 
 if(p.type==="normal"){
-    player.vy=-10;
+
+player.vy=-10;
+
+combo++;
+
+score+=10*combo;
+
 }
 
-if(p.type==="jump"){
-    player.vy=-18;
+else if(
+p.type==="jump"
+){
+
+player.vy=-18;
+
+combo++;
+
+score+=30*combo;
+
 }
 
-if(p.type==="spike"){
-    damage();
-    player.vy=-10;
+else if(
+p.type==="spike"
+){
+
+damage();
+
+player.vy=-10;
+
 }
 
-if(p.type==="heal"){
+else if(
+p.type==="heal"
+){
 
-if(hp<5){
-    hp++;
-    updateUI();
-}
+heal();
+
+player.vy=-10;
+
+combo++;
+
+score+=20*combo;
 
 p.type="normal";
-player.vy=-10;
-}
-}
-}
 
-for(let p of platforms){
-    p.y-=gameSpeed;
-}
-
-if(player.y<canvas.height*0.3){
-
-let diff=(canvas.height*0.3-player.y);
-
-player.y=canvas.height*0.3;
-
-for(let p of platforms){
-    p.y+=diff;
-}
-
-score+=diff*0.1;
-}
-
-platforms=platforms.filter(p=>p.y<canvas.height+50);
-
-while(platforms.length<18){
-
-let lastY=0;
-
-for(let p of platforms){
-    if(p.y<lastY) lastY=p.y;
-}
-
-createPlatform(
-Math.random()*(canvas.width-100),
-lastY-60
-);
-}
-
-score+=0.03;
-
-if(score>300){
-    gameSpeed=3;
-}
-
-if(score>700){
-    gameSpeed=4;
-}
-
-if(score>1200){
-    gameSpeed=5;
 }
 
 updateUI();
 
-if(player.y>canvas.height){
-    gameOver();
 }
 
-if(player.y<10){
-    gameOver();
 }
+
+for(let p of platforms){
+
+p.y-=SCROLL_SPEED;
+
+}
+
+if(player.y<canvas.height*0.35){
+
+let diff=
+canvas.height*0.35
+-player.y;
+
+player.y=
+canvas.height*0.35;
+
+for(let p of platforms){
+
+p.y+=diff;
+
+}
+
+score+=diff*0.2;
+
+}
+
+platforms=
+platforms.filter(
+p=>p.y<
+canvas.height+100
+);
+
+while(
+platforms.length<20
+){
+
+let minY=
+platforms[0].y;
+
+for(let p of platforms){
+
+if(p.y<minY)
+minY=p.y;
+
+}
+
+spawnPlatform(
+
+Math.random()
+*(canvas.width-100),
+
+minY-60
+
+);
+
+}
+
+if(player.y<0){
+
+gameOver();
+
+}
+
+if(player.y>
+canvas.height+80){
+
+gameOver();
+
+}
+
 }
 
 function drawPlayer(){
 
-ctx.fillStyle="#f4c27a";
+if(
+player.flash>0
+&&
+Math.floor(
+player.flash/4
+)%2===0
+){
+
+return;
+
+}
+
+ctx.save();
+
+ctx.translate(
+player.x,
+player.y
+);
+
+ctx.fillStyle=
+"#f4c27a";
+
 ctx.beginPath();
+
 ctx.arc(
-player.x+14,
-player.y+8,
+14,
+10,
 8,
 0,
 Math.PI*2
 );
+
 ctx.fill();
 
-ctx.fillStyle="yellow";
+ctx.fillStyle=
+"yellow";
+
 ctx.fillRect(
-player.x+4,
-player.y,
+4,
+0,
 20,
 8
 );
 
-ctx.fillStyle="#3498db";
+ctx.fillStyle=
+"#3498db";
+
 ctx.fillRect(
-player.x+7,
-player.y+16,
+7,
+18,
 14,
 18
 );
 
-ctx.strokeStyle="white";
+ctx.strokeStyle=
+"white";
+
+ctx.lineWidth=2;
 
 ctx.beginPath();
-ctx.moveTo(player.x+7,player.y+34);
-ctx.lineTo(player.x+2,player.y+42);
+
+ctx.moveTo(7,36);
+ctx.lineTo(2,46);
+
+ctx.moveTo(21,36);
+ctx.lineTo(26,46);
+
 ctx.stroke();
 
-ctx.beginPath();
-ctx.moveTo(player.x+21,player.y+34);
-ctx.lineTo(player.x+26,player.y+42);
-ctx.stroke();
+ctx.restore();
+
 }
 
 function drawPlatforms(){
 
 for(let p of platforms){
 
-if(p.type==="normal"){
-ctx.fillStyle="#2ecc71";
-}
+if(
+p.type==="normal"
+)
+ctx.fillStyle=
+"#2ecc71";
 
-if(p.type==="spike"){
-ctx.fillStyle="#e74c3c";
-}
+if(
+p.type==="spike"
+)
+ctx.fillStyle=
+"#e74c3c";
 
-if(p.type==="jump"){
-ctx.fillStyle="#3498db";
-}
+if(
+p.type==="jump"
+)
+ctx.fillStyle=
+"#3498db";
 
-if(p.type==="heal"){
-ctx.fillStyle="#ff66cc";
-}
+if(
+p.type==="heal"
+)
+ctx.fillStyle=
+"#ff66cc";
 
 ctx.fillRect(
 p.x,
@@ -365,58 +679,142 @@ p.w,
 p.h
 );
 
-if(p.type==="spike"){
+if(
+p.type==="spike"
+){
 
-ctx.fillStyle="white";
+ctx.fillStyle=
+"white";
 
-for(let i=0;i<8;i++){
+for(
+let i=0;
+i<8;
+i++
+){
 
 ctx.beginPath();
 
-ctx.moveTo(p.x+i*12,p.y+p.h);
+ctx.moveTo(
+p.x+i*12,
+p.y+p.h
+);
 
-ctx.lineTo(p.x+6+i*12,p.y);
+ctx.lineTo(
+p.x+6+i*12,
+p.y
+);
 
-ctx.lineTo(p.x+12+i*12,p.y+p.h);
+ctx.lineTo(
+p.x+12+i*12,
+p.y+p.h
+);
 
 ctx.fill();
-}
+
 }
 
-if(p.type==="jump"){
-
-ctx.fillStyle="white";
-ctx.font="18px sans-serif";
-ctx.fillText("↑",p.x+38,p.y+13);
 }
 
-if(p.type==="heal"){
+if(
+p.type==="jump"
+){
 
-ctx.fillStyle="white";
-ctx.font="16px sans-serif";
-ctx.fillText("❤",p.x+35,p.y+13);
+ctx.fillStyle=
+"white";
+
+ctx.font=
+"18px sans-serif";
+
+ctx.fillText(
+"↑",
+p.x+38,
+p.y+13
+);
+
 }
+
+if(
+p.type==="heal"
+){
+
+ctx.fillStyle=
+"white";
+
+ctx.font=
+"16px sans-serif";
+
+ctx.fillText(
+"❤",
+p.x+35,
+p.y+13
+);
+
 }
+
+}
+
+}
+
+function drawSky(){
+
+for(
+let i=0;
+i<30;
+i++
+){
+
+ctx.fillStyle=
+"rgba(255,255,255,.5)";
+
+ctx.fillRect(
+
+(i*137+
+score)%canvas.width,
+
+(i*83)%canvas.height,
+
+2,
+
+2
+
+);
+
+}
+
 }
 
 function draw(){
 
-ctx.clearRect(0,0,canvas.width,canvas.height);
+ctx.clearRect(
+0,
+0,
+canvas.width,
+canvas.height
+);
+
+drawSky();
 
 drawPlatforms();
+
 drawPlayer();
+
 }
 
-function loop(){
+function gameLoop(){
 
 update();
+
 draw();
 
-requestAnimationFrame(loop);
+requestAnimationFrame(
+gameLoop
+);
+
 }
 
 init();
-loop();
+
+gameLoop();
 
 </script>
 
